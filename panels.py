@@ -437,7 +437,7 @@ async def _render_detail(ctx, site_id,
             ui.Alert(
                 title="Connection Lost",
                 message=f"Cannot reach WordPress site at {base_url}. The server may be unreachable, DNS/SSL failed, or credentials were changed.",
-                variant="error",
+                type="error",
             ),
             ui.Button(
                 "Try again", icon="RefreshCw", variant="secondary", size="sm",
