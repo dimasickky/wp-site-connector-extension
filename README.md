@@ -1,140 +1,88 @@
 # WordPress Site Connector
 
-[![Imperal SDK](https://img.shields.io/badge/Imperal%20SDK-5.13.1-6c5ce7?logo=python&logoColor=white)](https://imperal.io)
+[![Imperal SDK](https://img.shields.io/badge/Imperal%20SDK-6.13.0-6c5ce7?logo=python&logoColor=white)](https://imperal.io)
 [![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL--2.1-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&logoColor=white)](https://www.python.org/)
 
-> Secure WordPress connector for Imperal Cloud — connect sites, manage content, upload media, and publish AI-generated articles without leaving your workspace.
+> Production-grade WordPress connector for Imperal Cloud — seamlessly connect WordPress sites via Application Passwords or SSH/WP-CLI, manage posts and pages, moderate comments, upload media, control plugins and themes, run secure WP-CLI commands, and inspect site health directly from workspace panels and chat.
 
-**WordPress Site Connector** connects your WordPress sites to [Imperal Cloud](https://imperal.io), the ICNLI AI Cloud OS. It uses WordPress Application Passwords and the native REST API: no WordPress plugin is required.
+**WordPress Site Connector** connects your WordPress sites to [Imperal Cloud](https://imperal.io), the ICNLI AI Cloud OS. It supports dual connection modes: native WordPress REST API with scoped Application Passwords (zero plugins required), and direct SSH/WP-CLI with host key verification (TOFU) for high-performance server administration.
 
-## What it can do
+## Capabilities
 
 | Area | Capabilities |
 | --- | --- |
-| 🔌 **Connect** | Connect one or more HTTPS WordPress sites with a WordPress username and Application Password |
-| 📚 **Read** | Browse posts, pages, media, comments, scheduled posts, users, WooCommerce orders, and custom post types |
-| ✍️ **Publish** | Create drafts, publish immediately, schedule posts, and update existing posts |
-| 🖼️ **Media** | Upload images to the WordPress Media Library, set a featured image, and place images anywhere in article content |
-| 🩺 **Health** | Check API reachability, authentication, SSL status, and content counts |
-| 🖥️ **Optional SSH** | Use WP-CLI for server information, update checks, cron status, and database-size checks |
+| 🔌 **Connect** | Connect one or more WordPress sites via REST (HTTPS + Application Password) or direct SSH without passwords. |
+| 📝 **Posts & Pages** | Full CRUD: create, read, update, and delete posts and static pages with preview confirmation gates (`confirm=False` safe mode). |
+| 💬 **Comments** | Read and moderate comments (approve, hold, spam, trash) and permanently delete spam comments. |
+| 🖼️ **Media Library** | Upload images, set featured post thumbnails, and retrieve media URLs for markdown/HTML insertion. |
+| 🧩 **Plugins & Themes** | List, activate, deactivate, and update plugins and themes individually or in bulk batches with live validation. |
+| 🩺 **Site Health** | Comprehensive diagnostics: REST connectivity, SSL/HTTPS validity, PHP & WP versions, database size, and cron tasks. |
+| ⚡ **WP-CLI Engine** | Secure, policy-enforced WP-CLI execution across allowlisted namespaces (`cron`, `transient`, `cache`, `wc`, etc.) with flag stripping and destructive command safeguards. |
+| 🖥️ **DUI Interface** | Rich multi-tab center panel: Overview (Stats, updates, quick actions), Posts, Pages, Plugins & Themes, Comments, and WP-CLI Terminal. |
 
 ## Quick start
 
 ### 1. Install the extension
 
-Install **WordPress Site Connector** from Imperal Cloud when it is available in your workspace.
+Install **WordPress Site Connector** from the Imperal Cloud Marketplace or enable it in your workspace.
 
-### 2. Create a WordPress Application Password
+### 2. Connect via Application Password (REST)
 
-On your WordPress site, sign in as the account that should manage content:
+1. In WordPress admin, navigate to **Users → Profile**.
+2. Scroll to **Application Passwords**.
+3. Create a new password named `Imperal Cloud` and copy the generated token.
+4. In Imperal, use the sidebar panel **Connect via Password** or ask Webbee:
+   `connect_site(url="https://example.com", username="admin", app_password="...")`
 
-1. Open **Users → Profile**.
-2. Find **Application Passwords**.
-3. Add a name such as `Imperal Cloud` and click **Add New Application Password**.
-4. Copy the generated password. WordPress shows it only once.
+### 3. Connect via SSH (WP-CLI Mode)
 
-> WordPress Application Passwords are built into WordPress 5.6 and later. They are scoped credentials, so you can revoke this connector’s access at any time from the same Profile screen.
+For sites where REST API is restricted or for complete server control:
+1. Provide SSH host, port, user, WordPress directory path, and private key or password.
+2. In Imperal, use the sidebar panel **Connect via SSH** or run:
+   `connect_site_ssh(ssh_host="example.com", ssh_user="ubuntu", wp_path="/var/www/html", ssh_key="...")`
+3. The server's SSH host key is automatically captured and pinned (TOFU).
 
-### 3. Connect the site
+## Tool Suite Reference
 
-Ask Webbee in Imperal Cloud to connect your site, providing:
+The extension registers 28 native chat tools and functions for Webbee:
 
-- the full HTTPS URL, for example `https://example.com`;
-- the WordPress username that created the Application Password;
-- the Application Password from the previous step.
+- **Connection & Setup**: `connect_site`, `connect_site_ssh`, `add_ssh`, `remove_ssh`, `forget_site`
+- **Reading & Discovery**: `get_site_health`, `refresh_site`, `refresh_all_sites`, `get_post`, `get_page`, `list_scheduled`, `list_users`, `list_orders`, `list_plugins`, `list_themes`, `list_comments`
+- **Publishing & Content CRUD**: `create_post`, `update_post`, `delete_post`, `create_page`, `delete_page`, `upload_media`
+- **Moderation**: `moderate_comment`, `delete_comment`
+- **Plugin & Theme Management**: `manage_plugin`, `manage_plugins`, `manage_theme`
+- **Cache & CLI**: `purge_cache`, `run_wp_cli`
 
-The connector verifies the credentials through WordPress’s REST API before saving the connection.
+## DUI Center Panel Views
 
-## Publishing an article with images
+The interactive Center Panel (`panels.py`) features a streamlined navigation bar and specialized views:
+- **Overview Tab**: Live site status, quick stats (post count, page count, media count, updates count), connection details, and 1-click cache purge.
+- **Posts Tab**: Filterable post listing with status badges (`publish`, `draft`, `future`), dates, links, and direct edit/view links.
+- **Pages Tab**: Full listing of static pages with creation dates and status.
+- **Plugins & Themes Tab**: Interactive lists of installed plugins and themes with update badges and quick action controls.
+- **Comments Tab**: Recent comment stream with author details, content snippets, status tags, and inline moderation buttons (Approve, Spam, Trash).
+- **WP-CLI / Server Tab**: Server specs (PHP version, WP version, DB size in MB), active cron count, and command runner.
 
-The publish flow is deliberately simple and follows WordPress’s own model.
+## Security Architecture
 
-### Cover image
+- **Credentials at Rest**: All Application Passwords and SSH keys are encrypted using Fernet symmetric encryption with a developer-managed app secret (`wp_encryption_key`).
+- **TOFU Host-Key Pinning**: First-time SSH connections verify and store the server's public key fingerprint. Subsequent connections verify against this pinned identity to prevent MITM attacks.
+- **Destructive Operation Gates**: Sensitive actions (`delete_post`, `delete_page`, `delete_comment`, `deactivate` plugin, destructive WP-CLI subcommands) require explicit `confirm=True`. Calls with `confirm=False` return a detailed preview without modifying any data.
+- **WP-CLI Policy Enforcement**: Strict allowlist for namespaces (`plugin`, `theme`, `cache`, `litespeed-purge`, `transient`, `cron`, `media`, `user`, `post`, `core`). Dangerous namespaces (`eval`, `db`, `shell`, `config`, `option`) and dangerous global flags (`--path`, `--url`, `--allow-root`, `--ssh`) are strictly blocked or stripped.
+- **Audit Logging**: Every action, both authorized and rejected, logs structured entries via `ctx.log`.
 
-1. Upload the image with `upload_media`.
-2. The result contains a WordPress `media_id` and public `source_url`.
-3. Pass that `media_id` as `featured_media_id` to `create_post` or `update_post`.
-
-WordPress stores the cover separately as the post’s **Featured Image**.
-
-### Image inside the article
-
-1. Upload the image with `upload_media`.
-2. Take the returned `source_url`.
-3. Put an image tag exactly where it belongs in the article HTML:
-
-```html
-<p>Introductory paragraph.</p>
-<figure class="wp-block-image">
-  <img src="https://example.com/wp-content/uploads/2026/07/diagram.png"
-       alt="Architecture diagram">
-</figure>
-<p>The paragraph that follows the image.</p>
-```
-
-Pass this HTML as `content` to `create_post` or `update_post`. WordPress renders content top-to-bottom, so the image appears precisely at that location.
-
-## Security model
-
-Security is not an afterthought here:
-
-- WordPress Application Passwords and SSH credentials are encrypted at rest with Fernet before storage.
-- The encryption key is an Imperal Developer Portal secret (`wp_encryption_key`), never committed to this repository.
-- Existing plaintext credentials from earlier releases remain readable for a safe migration and are encrypted on their next write.
-- SSH host keys are pinned on first connection (TOFU). Future SSH/WP-CLI sessions verify the host identity instead of silently accepting a changed server key.
-- The connector requires `https://` site URLs.
-- Secrets, passwords, private SSH keys, and user content are never logged by the extension.
-
-Read [SECURITY.md](SECURITY.md) for vulnerability reporting guidance.
-
-## Optional SSH / WP-CLI connection
-
-The REST API connection is enough for content and publishing. SSH is optional and only needed for server-level diagnostics through WP-CLI, such as PHP version, pending updates, cron status, and database size.
-
-To add it, provide the host, port, SSH username, absolute WordPress path, and either an SSH private key or password. On first use, the connector captures and pins the server’s SSH host key.
-
-## Development
-
-### Requirements
-
-- Python 3.11+
-- [Imperal SDK](https://github.com/imperalcloud/imperal-sdk) 5.13.1
-
-### Install and test
+## Development & Testing
 
 ```bash
-python3.11 -m venv .venv
-. .venv/bin/activate
-pip install -e /path/to/imperal-sdk
-pip install -r requirements.txt pytest pytest-asyncio
+# Validate extension and DUI component contracts
+imperal validate wp-site-connector
 
-pytest tests/ -q
-imperal validate .
-imperal build .
+# Run the comprehensive test suite (215+ tests)
+pytest wp-site-connector/tests/ -q
 ```
-
-Expected current result:
-
-- test suite: all tests pass;
-- validator: 0 errors, 0 warnings.
-
-## Roadmap
-
-- [x] Secure WordPress REST API connection
-- [x] Content discovery and site health
-- [x] WordPress publishing: create and update posts
-- [x] Media upload, featured images, and inline images
-- [x] Optional SSH / WP-CLI diagnostics with key or password authentication and host-key pinning
-- [ ] Static-page publishing
-- [ ] Image resize/optimization before upload
-
-## Project origin and attribution
-
-This repository is an independently maintained fork of the original
-[`ivanco-bluebeeweb-com/imperal-ext-wp_site_connector`](https://github.com/ivanco-bluebeeweb-com/imperal-ext-wp_site_connector)
-project. The public repository preserves clear upstream attribution while starting from a curated, security-reviewed snapshot. This fork adds credential-at-rest encryption, SSH host-key pinning, working key/password authentication, post publishing, and media workflows.
 
 ## License
 
 Licensed under the [GNU Lesser General Public License v2.1](LICENSE).
+
