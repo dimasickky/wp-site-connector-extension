@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.13.0 — 2026-11-28 — Content Inspection, Comment Moderation, Theme Management & Multi-tab DUI
+
+### Added
+- **Content Inspection & Retrieval** (`handlers_read.py`, `models.py`) — `get_post` and `get_page` tools with support for both REST and WP-CLI over SSH execution.
+- **Content & Comment Management** (`handlers_read.py`, `handlers_publish.py`, `models.py`) — `delete_post`, `create_page`, `delete_page`, `moderate_comment`, and `delete_comment` with native preview confirmation gates (`confirm=False` previews actions; `confirm=True` commits changes).
+- **Theme Management** (`handlers_read.py`, `handlers_wp_cli.py`, `models.py`) — `list_themes` and `manage_theme` for inspecting, activating, updating, and deleting themes via WP-CLI over SSH.
+- **WP-CLI Subsystem Enhancements** (`wp_cli.py`, `handlers_wp_cli.py`) — robust parsing, error propagation, and CLI execution wrappers for single post/page fetch, deletion, comment moderation, and theme lifecycle.
+- **Comprehensive Test Suite** (`tests/`) — full test coverage for all new read, publish, moderation, and theme management handlers with 215 tests passing.
+
+### Changed
+- **Version bump to 0.13.0** — synchronized `app.py`, `imperal.json`, and manifest with platform SDK 6.13.0 standards.
+- **Multi-tab DUI Center Panel** (`panels.py`) — structured multi-tab layout with quick-action metrics, connection health diagnostics, and responsive tables.
+
 ## v0.12.0 — 2026-11-11 — Compact Metrics, Polished Cards & Connection Alerts
 
 ### Added

@@ -227,3 +227,73 @@ class SiteHealth(sdl.Entity):
     content_counts: dict = Field(default_factory=dict)
     plugin_updates_available: str = VNEXT
     php_version: str = VNEXT
+
+
+class GetContentParams(BaseModel):
+    site_id: str = Field(description="Site id from a previous list_sites call — never invent it")
+    content_id: str = Field(description="Numeric post, page, or attachment ID")
+
+
+class DeleteContentParams(BaseModel):
+    site_id: str = Field(description="Site id from a previous list_sites call — never invent it")
+    content_id: str = Field(description="Numeric ID of the post, page, or media item to delete")
+    force: bool = Field(default=False, description="If true, bypass trash and permanently delete. If false, move to trash.")
+    confirm: bool = Field(default=False, description="Set true on a second call to actually delete. First call (default) only previews the deletion.")
+
+
+class CreatePageParams(BaseModel):
+    site_id: str = Field(description="Site id from a previous list_sites call — never invent it")
+    title: str = Field(description="Page title")
+    content: str = Field(default="", description="Page content as HTML")
+    status: str = Field(default="publish", description="'draft', 'publish', or 'pending'")
+    slug: str | None = Field(default=None, description="Custom URL slug")
+    excerpt: str = Field(default="", description="Optional excerpt")
+
+
+class UpdatePageParams(BaseModel):
+    site_id: str = Field(description="Site id from a previous list_sites call — never invent it")
+    page_id: str = Field(description="Page ID from a previous list_pages call")
+    title: str | None = Field(default=None, description="New title — omit to leave unchanged")
+    content: str | None = Field(default=None, description="New content HTML — omit to leave unchanged")
+    status: str | None = Field(default=None, description="New status: 'draft', 'publish', 'pending' — omit to leave unchanged")
+    slug: str | None = Field(default=None, description="New URL slug — omit to leave unchanged")
+    excerpt: str | None = Field(default=None, description="New excerpt — omit to leave unchanged")
+
+
+class ModerateCommentParams(BaseModel):
+    site_id: str = Field(description="Site id from a previous list_sites call — never invent it")
+    comment_id: str = Field(description="Numeric comment ID")
+    action: str = Field(description="'approve', 'hold', 'spam', or 'trash'")
+    confirm: bool = Field(default=False, description="Set true for destructive actions ('spam', 'trash'). First call (default) only previews.")
+
+
+class DeleteCommentParams(BaseModel):
+    site_id: str = Field(description="Site id from a previous list_sites call — never invent it")
+    comment_id: str = Field(description="Numeric comment ID to permanently delete")
+    confirm: bool = Field(default=False, description="Set true on a second call to permanently delete. First call (default) only previews.")
+
+
+class Theme(sdl.Entity):
+    version: str = ""
+    author: str = ""
+    update_available: str = ""
+
+
+class ManageThemeParams(BaseModel):
+    site_id: str = Field(description="Site id from a previous list_sites call — never invent it")
+    theme: str = Field(description="Theme stylesheet or folder name (e.g. 'twentytwentyfour')")
+    action: str = Field(description="'activate' or 'update'")
+    confirm: bool = Field(default=False, description="Set true for switching theme. First call (default) previews.")
+
+
+class TaxonomyItem(sdl.Entity):
+    slug: str = ""
+    count: int = 0
+
+
+class DeleteActionResult(sdl.Entity):
+    item_id: str = ""
+    item_type: str = ""
+    trashed: bool = False
+    needs_confirmation: bool = False
+    message: str = ""

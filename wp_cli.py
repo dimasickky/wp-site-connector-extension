@@ -835,3 +835,100 @@ async def run_wp_cli_cli(cred: dict, namespace: str, args: list[str]) -> tuple[s
     if out is None:
         return None, run_err or "SSH connection failed"
     return out, None
+
+
+async def get_post_cli(cred: dict, post_id: str) -> tuple[dict | None, str | None]:
+    """Retrieve post details via `wp post get <id> --format=json`."""
+    sess, err = await _cli_session(cred)
+    if err:
+        return None, err
+    if not str(post_id).isdigit():
+        return None, "post_id must be a numeric WordPress post ID."
+    cmd = f"wp post get {shlex.quote(str(post_id))} --format=json --path={sess['wp_path']} --allow-root"
+    async with (_key_file(sess["key"]) as kf,
+                _known_hosts_file(sess["host_key"]) as khf,
+                _askpass_file(bool(sess["password"])) as askpass):
+        out, run_err = await _run(sess["host"], sess["port"], sess["user"], kf, cmd,
+                                  known_hosts_path=khf, password=sess["password"],
+                                  askpass_path=askpass)
+    if out is None:
+        return None, run_err or "SSH connection failed"
+    try:
+        data = json.loads(out)
+        return data, None
+    except Exception as e:
+        return None, f"Failed to parse WP-CLI response: {e}"
+
+
+async def delete_post_cli(cred: dict, post_id: str, force: bool = False) -> tuple[dict | None, str | None]:
+    """Delete or trash a post via `wp post delete <id> [--force]`."""
+    sess, err = await _cli_session(cred)
+    if err:
+        return None, err
+    if not str(post_id).isdigit():
+        return None, "post_id must be a numeric WordPress post ID."
+    force_flag = "--force" if force else ""
+    cmd = f"wp post delete {shlex.quote(str(post_id))} {force_flag} --path={sess['wp_path']} --allow-root"
+    async with (_key_file(sess["key"]) as kf,
+                _known_hosts_file(sess["host_key"]) as khf,
+                _askpass_file(bool(sess["password"])) as askpass):
+        out, run_err = await _run(sess["host"], sess["port"], sess["user"], kf, cmd,
+                                  known_hosts_path=khf, password=sess["password"],
+                                  askpass_path=askpass)
+    if out is None:
+        return None, run_err or "SSH connection failed"
+    return {"id": str(post_id), "status": "deleted" if force else "trash"}, None
+
+
+async def list_themes_cli(cred: dict) -> tuple[list | None, str | None]:
+    """List installed themes via `wp theme list --format=json`."""
+    sess, err = await _cli_session(cred)
+    if err:
+        return None, err
+    cmd = f"wp theme list --format=json --path={sess['wp_path']} --allow-root"
+    async with (_key_file(sess["key"]) as kf,
+                _known_hosts_file(sess["host_key"]) as khf,
+                _askpass_file(bool(sess["password"])) as askpass):
+        out, run_err = await _run(sess["host"], sess["port"], sess["user"], kf, cmd,
+                                  known_hosts_path=khf, password=sess["password"],
+                                  askpass_path=askpass)
+    if out is None:
+        return None, run_err or "SSH connection failed"
+    try:
+        return json.loads(out), None
+    except Exception as e:
+        return None, f"Failed to parse WP-CLI theme list: {e}"
+
+
+async def manage_theme_cli(cred: dict, theme: str, action: str) -> tuple[str | None, str | None]:
+    """Activate, delete, or update a theme via `wp theme <action> <slug>`."""
+    sess, err = await _cli_session(cred)
+    if err:
+        return None, err
+    cmd = f"wp theme {shlex.quote(action)} {shlex.quote(theme)} --path={sess['wp_path']} --allow-root"
+    async with (_key_file(sess["key"]) as kf,
+                _known_hosts_file(sess["host_key"]) as khf,
+                _askpass_file(bool(sess["password"])) as askpass):
+        out, run_err = await _run(sess["host"], sess["port"], sess["user"], kf, cmd,
+                                  known_hosts_path=khf, password=sess["password"],
+                                  askpass_path=askpass)
+    if out is None:
+        return None, run_err or "SSH connection failed"
+    return out, None
+
+
+async def moderate_comment_cli(cred: dict, comment_id: str, action: str) -> tuple[str | None, str | None]:
+    """Moderate a comment (approve, spam, trash, delete) via `wp comment <action> <id>`."""
+    sess, err = await _cli_session(cred)
+    if err:
+        return None, err
+    cmd = f"wp comment {shlex.quote(action)} {shlex.quote(str(comment_id))} --path={sess['wp_path']} --allow-root"
+    async with (_key_file(sess["key"]) as kf,
+                _known_hosts_file(sess["host_key"]) as khf,
+                _askpass_file(bool(sess["password"])) as askpass):
+        out, run_err = await _run(sess["host"], sess["port"], sess["user"], kf, cmd,
+                                  known_hosts_path=khf, password=sess["password"],
+                                  askpass_path=askpass)
+    if out is None:
+        return None, run_err or "SSH connection failed"
+    return out, None

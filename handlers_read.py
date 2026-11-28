@@ -651,3 +651,97 @@ async def get_server_info(ctx, params: SiteIdParams) -> ActionResult:
     if updates:
         summary += f" · {updates} update(s) available"
     return ActionResult.success(result, summary=summary, refresh_panels=["sidebar", "center"])
+
+
+# ── Extended Read Tools (v0.13.0) ─────────────────────────────────────────────
+
+from models import GetContentParams, Theme
+
+
+@chat.function(
+    "get_post",
+    description="Get full content and metadata for a specific WordPress post or page by its numeric ID.",
+    action_type="read",
+    data_model=Post,
+)
+async def get_post(ctx, params: GetContentParams) -> ActionResult:
+    """Retrieve post or page by ID — via REST for Application Password sites,
+    or via `wp post get <id> --format=json` over SSH for SSH-only sites."""
+    mode, session, err = await _resolve_site(ctx, params.site_id)
+    if err:
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+
+    if mode == "ssh":
+        data, cli_err = await wp_cli.get_post_cli(session, params.content_id)
+        if cli_err:
+            return ActionResult.error(cli_err, retryable=True, code=WP_SSH_COMMAND_FAILED)
+        post = Post(
+            id=str(data.get("ID", params.content_id)),
+            title=data.get("post_title", ""),
+            kind="wp_post",
+            status=data.get("post_status", ""),
+            link=data.get("guid", ""),
+            date=data.get("post_date", ""),
+        )
+        return ActionResult.success(post, summary=f"Post #{post.id}: {post.title} ({post.status})")
+
+    base_url, username, pw = session
+    try:
+        r = await wp_get(ctx, base_url, f"/wp-json/wp/v2/posts/{params.content_id}",
+                         username=username, app_password=pw)
+        if r.status_code == 404:
+            # Try pages if post not found
+            r = await wp_get(ctx, base_url, f"/wp-json/wp/v2/pages/{params.content_id}",
+                             username=username, app_password=pw)
+    except Exception as e:
+        await ctx.log(f"get_post http error: {e}", level="error")
+        return ActionResult.error("Could not reach the site — try again.", retryable=True, code=WP_SITE_UNREACHABLE)
+
+    if r.status_code == 404:
+        return ActionResult.error(f"Content #{params.content_id} not found.", retryable=False, code=WP_POST_NOT_FOUND)
+    if not (200 <= r.status_code < 300):
+        return ActionResult.error(wp_error_message(r.status_code),
+                                  retryable=r.status_code >= 500 or r.status_code == 429,
+                                  code=wp_error_code(r.status_code))
+
+    data = r.body if isinstance(r.body, dict) else {}
+    post = Post(
+        id=str(data.get("id", params.content_id)),
+        title=wp_title(data),
+        kind="wp_post",
+        status=data.get("status", ""),
+        link=data.get("link", ""),
+        date=data.get("date", ""),
+    )
+    return ActionResult.success(post, summary=f"Post #{post.id}: {post.title} ({post.status})")
+
+
+@chat.function(
+    "list_themes",
+    description="List installed themes on a connected WordPress site — stylesheet, active status, version, author, and available updates. Requires SSH access (add_ssh).",
+    action_type="read",
+    data_model=sdl.EntityList[Theme],
+)
+async def list_themes(ctx, params: SiteIdParams) -> ActionResult:
+    """List themes via `wp theme list` over SSH."""
+    cred = await storage.get_ssh_cred(ctx, params.site_id)
+    if not cred:
+        return ActionResult.error(
+            "SSH not configured for this site. Use add_ssh first.", retryable=False,
+            code=WP_SSH_NOT_CONFIGURED,
+        )
+    rows, cli_err = await wp_cli.list_themes_cli(cred)
+    if cli_err:
+        return ActionResult.error(cli_err, retryable=True, code=WP_SSH_COMMAND_FAILED)
+    items = [
+        Theme(
+            id=t.get("name", ""),
+            title=t.get("title") or t.get("name", ""),
+            kind="wp_theme",
+            version=t.get("version", ""),
+            author=t.get("author", ""),
+            update_available=t.get("update_version", "") if t.get("update") == "available" else "",
+        )
+        for t in (rows or [])
+    ]
+    return ActionResult.success(sdl.EntityList[Theme](items=items), summary=f"{len(items)} theme(s) found")

@@ -71,6 +71,12 @@ async def wp_post(ctx, base_url, path, *, username, app_password, json_body=None
     return await ctx.http.post(f"{base_url}{path}", headers=headers, json=json_body)
 
 
+async def wp_delete(ctx, base_url, path, *, username, app_password, params=None):
+    """DELETE request to the WP REST API with Basic Auth."""
+    headers = basic_auth_header(username, app_password)
+    return await ctx.http.delete(f"{base_url}{path}", headers=headers, params=params)
+
+
 _EXT_CONTENT_TYPES = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
     ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
