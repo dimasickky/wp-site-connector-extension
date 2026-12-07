@@ -49,13 +49,46 @@ def wp_error_code(status_code: int) -> str:
     """Map a WordPress REST HTTP status to a platform structured error code
     (imperal_sdk.chat.error_codes) — pairs with wp_error_message() so every
     REST failure carries both a prose message and a stable code."""
-    if status_code in (401, 403):
+    if status_code == 401:
+        return "AUTH_EXPIRED"
+    if status_code == 403:
         return "PERMISSION_DENIED"
     if status_code == 429:
         return "RATE_LIMITED"
     if 500 <= status_code < 600:
         return "BACKEND_5XX"
     return "BACKEND_5XX" if status_code >= 500 else "INTERNAL"
+
+
+def wp_needs_human_for_status(status_code: int) -> dict | None:
+    """Return SDK 6.18.1 structured needs_human hint for auth/permission HTTP statuses."""
+    if status_code == 401:
+        return {
+            "kind": "means",
+            "what": "Reconnect this WordPress site in the WP Sites panel with a valid Application Password.",
+        }
+    if status_code == 403:
+        return {
+            "kind": "means",
+            "what": "Grant the connected WordPress user sufficient role permissions, or reconnect with an admin Application Password.",
+        }
+    return None
+
+
+def wp_not_connected_needs_human() -> dict:
+    """Structured SDK 6.18.1 needs_human payload when a WordPress site is not connected."""
+    return {
+        "kind": "means",
+        "what": "Connect a WordPress site from the WP Sites sidebar (Application Password or SSH).",
+    }
+
+
+def wp_ssh_not_configured_needs_human() -> dict:
+    """Structured SDK 6.18.1 needs_human payload when SSH/WP-CLI is required but not configured."""
+    return {
+        "kind": "means",
+        "what": "Add SSH access to this WordPress site from the site panel (Add SSH) or via add_ssh.",
+    }
 
 
 async def wp_get(ctx, base_url, path, *, username, app_password, params=None):

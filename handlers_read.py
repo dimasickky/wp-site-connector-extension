@@ -7,7 +7,11 @@ from models import (_NoParams, Site, ListContentParams, ListMediaParams,
                     ListCommentsParams, ListCustomPostsParams, Comment, WPUser, Order,
                     ServerInfo, Plugin)
 import wp_cli
-from wp_client import wp_get, wp_error_message, wp_error_code, wp_title, now_iso
+from wp_client import (
+    wp_get, wp_error_message, wp_error_code, wp_needs_human_for_status,
+    wp_not_connected_needs_human, wp_ssh_not_configured_needs_human,
+    wp_title, now_iso,
+)
 from imperal_sdk.chat.error_codes import INTERNAL, PERMISSION_DENIED
 from error_codes import (WP_SITE_NOT_CONNECTED, WP_SITE_UNREACHABLE, WP_NO_SITES_CONNECTED,
                          WP_SSH_COMMAND_FAILED, WP_SSH_CONNECTION_FAILED, WP_SSH_NOT_CONFIGURED,
@@ -69,7 +73,11 @@ async def _fetch(ctx, site_id, path, params):
         return None, ActionResult.error("Could not reach the site — try again.", retryable=True, code=WP_SITE_UNREACHABLE)
     if r.status_code != 200:
         retry = r.status_code >= 500 or r.status_code == 429
-        return None, ActionResult.error(wp_error_message(r.status_code), retryable=retry, code=wp_error_code(r.status_code))
+        return None, ActionResult.error(
+            wp_error_message(r.status_code), retryable=retry,
+            code=wp_error_code(r.status_code),
+            needs_human=wp_needs_human_for_status(r.status_code),
+        )
     # HTTPResponse.body is already-parsed JSON (list for WP collection endpoints).
     # HTTPResponse.json() raises on list bodies, so read .body directly.
     return (r.body if isinstance(r.body, list) else []), None
@@ -126,7 +134,8 @@ async def list_posts(ctx, params: ListContentParams) -> ActionResult:
     `wp post list` over SSH (no REST call at all) for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if mode == "ssh":
         rows, cli_err = await wp_cli.list_content_cli(session, post_type="post",
                                                        limit=params.limit, search=params.search)
@@ -152,7 +161,8 @@ async def list_pages(ctx, params: ListContentParams) -> ActionResult:
     `wp post list --post_type=page` over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if mode == "ssh":
         rows, cli_err = await wp_cli.list_content_cli(session, post_type="page",
                                                        limit=params.limit, search=params.search)
@@ -178,7 +188,8 @@ async def list_media(ctx, params: ListMediaParams) -> ActionResult:
     `wp post list --post_type=attachment` over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if mode == "ssh":
         rows, cli_err = await wp_cli.list_content_cli(session, post_type="attachment", limit=params.limit)
         if cli_err:
@@ -200,7 +211,8 @@ async def get_site_health(ctx, params: SiteIdParams) -> ActionResult:
     via REST for Application Password sites, or via WP-CLI over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
 
     if mode == "ssh":
         ok, msg, _ = await wp_cli.test_connection(session)
@@ -261,7 +273,8 @@ async def refresh_site(ctx, params: SiteIdParams) -> ActionResult:
     update stored status, and refresh the overview panel."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     record = await storage.get_site_record(ctx, params.site_id) or {}
 
     if mode == "ssh":
@@ -306,7 +319,8 @@ async def refresh_all_sites(ctx, params: _NoParams) -> ActionResult:
     on how each is connected), update stored statuses, clear content caches."""
     rows = await storage.list_site_records(ctx)
     if not rows:
-        return ActionResult.error("No sites connected.", retryable=False, code=WP_NO_SITES_CONNECTED)
+        return ActionResult.error("No sites connected.", retryable=False, code=WP_NO_SITES_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
 
     async def _check(record):
         site_id = record["id"]
@@ -355,7 +369,8 @@ async def list_comments(ctx, params: ListCommentsParams) -> ActionResult:
     `wp comment list` over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if mode == "ssh":
         cli_status = _REST_TO_CLI_COMMENT_STATUS.get(params.status, params.status)
         rows, cli_err = await wp_cli.list_comments_cli(session, status=cli_status, limit=params.limit)
@@ -401,7 +416,8 @@ async def list_scheduled(ctx, params: ListContentParams) -> ActionResult:
     or via `wp post list --post_status=future` over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if mode == "ssh":
         rows, cli_err = await wp_cli.list_content_cli(session, post_type="post", limit=params.limit,
                                                        search=params.search, status="future",
@@ -434,7 +450,8 @@ async def list_users(ctx, params: ListContentParams) -> ActionResult:
     `wp user list` over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if mode == "ssh":
         rows, cli_err = await wp_cli.list_users_cli(session, limit=params.limit, search=params.search)
         if cli_err:
@@ -472,7 +489,8 @@ async def list_orders(ctx, params: ListMediaParams) -> ActionResult:
     `wp wc shop_order list` over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if mode == "ssh":
         rows, cli_err = await wp_cli.list_orders_cli(session, limit=params.limit)
         if cli_err:
@@ -495,10 +513,12 @@ async def list_orders(ctx, params: ListMediaParams) -> ActionResult:
             return ActionResult.error(
                 "WooCommerce requires additional permissions — ensure the Application Password user has shop manager or admin role.",
                 retryable=False, code=PERMISSION_DENIED,
+                needs_human=wp_needs_human_for_status(r.status_code),
             )
         if r.status_code != 200 or not isinstance(r.body, list):
             return ActionResult.error(wp_error_message(r.status_code), retryable=r.status_code >= 500,
-                                      code=wp_error_code(r.status_code))
+                                      code=wp_error_code(r.status_code),
+                                      needs_human=wp_needs_human_for_status(r.status_code))
         data = r.body
     items = [
         Order(
@@ -530,6 +550,7 @@ async def list_plugins(ctx, params: SiteIdParams) -> ActionResult:
         return ActionResult.error(
             "SSH not configured for this site. Use add_ssh first.", retryable=False,
             code=WP_SSH_NOT_CONFIGURED,
+            needs_human=wp_ssh_not_configured_needs_human(),
         )
     rows, cli_err = await wp_cli.list_plugins_cli(cred)
     if cli_err:
@@ -560,7 +581,8 @@ async def list_custom_posts(ctx, params: ListCustomPostsParams) -> ActionResult:
     sites, or via `wp post list --post_type=<type>` over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if mode == "ssh":
         rows, cli_err = await wp_cli.list_content_cli(session, post_type=params.post_type,
                                                        limit=params.limit, search=params.search)
@@ -597,6 +619,7 @@ async def get_server_info(ctx, params: SiteIdParams) -> ActionResult:
         return ActionResult.error(
             "SSH not configured for this site. Use add_ssh first.", retryable=False,
             code=WP_SSH_NOT_CONFIGURED,
+            needs_human=wp_ssh_not_configured_needs_human(),
         )
     try:
         info = await wp_cli.get_server_info(cred)
@@ -669,7 +692,8 @@ async def get_post(ctx, params: GetContentParams) -> ActionResult:
     or via `wp post get <id> --format=json` over SSH for SSH-only sites."""
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
 
     if mode == "ssh":
         data, cli_err = await wp_cli.get_post_cli(session, params.content_id)
@@ -702,7 +726,8 @@ async def get_post(ctx, params: GetContentParams) -> ActionResult:
     if not (200 <= r.status_code < 300):
         return ActionResult.error(wp_error_message(r.status_code),
                                   retryable=r.status_code >= 500 or r.status_code == 429,
-                                  code=wp_error_code(r.status_code))
+                                  code=wp_error_code(r.status_code),
+                                  needs_human=wp_needs_human_for_status(r.status_code))
 
     data = r.body if isinstance(r.body, dict) else {}
     post = Post(
@@ -729,6 +754,7 @@ async def list_themes(ctx, params: SiteIdParams) -> ActionResult:
         return ActionResult.error(
             "SSH not configured for this site. Use add_ssh first.", retryable=False,
             code=WP_SSH_NOT_CONFIGURED,
+            needs_human=wp_ssh_not_configured_needs_human(),
         )
     rows, cli_err = await wp_cli.list_themes_cli(cred)
     if cli_err:

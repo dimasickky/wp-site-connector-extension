@@ -3,7 +3,11 @@ from urllib.parse import urlparse
 from app import chat
 from imperal_sdk import ActionResult
 from models import ConnectSiteParams, ConnectSiteSSHParams, SiteIdParams, Site, AddSSHParams
-from wp_client import normalize_base_url, site_id_from_url, site_id_from_host, wp_get, wp_error_message, wp_error_code, now_iso
+from wp_client import (
+    normalize_base_url, site_id_from_url, site_id_from_host, wp_get,
+    wp_error_message, wp_error_code, wp_needs_human_for_status,
+    wp_not_connected_needs_human, now_iso,
+)
 from imperal_sdk.chat.error_codes import VALIDATION_MISSING_FIELD, INTERNAL
 from error_codes import (WP_SITE_NOT_CONNECTED, WP_SITE_UNREACHABLE,
                          WP_SSH_CONNECTION_FAILED, WP_SSH_KEY_INVALID)
@@ -39,7 +43,8 @@ async def connect_site(ctx, params: ConnectSiteParams) -> ActionResult:
     if not (200 <= r.status_code < 300):
         return ActionResult.error(wp_error_message(r.status_code),
                                   retryable=r.status_code >= 500 or r.status_code == 429,
-                                  code=wp_error_code(r.status_code))
+                                  code=wp_error_code(r.status_code),
+                                  needs_human=wp_needs_human_for_status(r.status_code))
 
     name = urlparse(base_url).netloc or base_url
     record = {"id": site_id, "name": name, "url": base_url, "username": params.username,
@@ -141,7 +146,8 @@ async def forget_site(ctx, params: SiteIdParams) -> ActionResult:
     record = await storage.get_site_record(ctx, params.site_id)
     if not record:
         return ActionResult.error("No connected site with that id.", retryable=False,
-                                  code=WP_SITE_NOT_CONNECTED)
+                                  code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     await storage.delete_site_record(ctx, params.site_id)
     await storage.clear_content_cache(ctx, params.site_id)
     try:
@@ -170,7 +176,8 @@ async def add_ssh(ctx, params: AddSSHParams) -> ActionResult:
     site_id = params.site_id or await storage.get_pending_ssh_site(ctx)
     if not site_id:
         return ActionResult.error("Could not determine which site to connect — open Add SSH from the site panel.", retryable=False,
-                                  code=WP_SITE_NOT_CONNECTED)
+                                  code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
     if not params.ssh_key and not params.ssh_password:
         return ActionResult.error("Provide either ssh_key or ssh_password.", retryable=False,
                                   code=VALIDATION_MISSING_FIELD)

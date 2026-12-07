@@ -19,6 +19,7 @@ from models import (ManagePluginParams, ManagePluginsParams, PurgeCacheParams, R
                     PluginActionResult, BulkPluginActionResult, CacheActionResult, WpCliResult)
 from error_codes import WP_SSH_NOT_CONFIGURED, WP_SSH_COMMAND_FAILED
 from imperal_sdk.chat.error_codes import VALIDATION_MISSING_FIELD, PERMISSION_DENIED
+from wp_client import wp_ssh_not_configured_needs_human
 import storage
 import wp_cli
 import wp_cli_policy as policy
@@ -40,6 +41,7 @@ async def _require_ssh(ctx, site_id: str):
         return None, ActionResult.error(
             "SSH not configured for this site. Use add_ssh first.", retryable=False,
             code=WP_SSH_NOT_CONFIGURED,
+            needs_human=wp_ssh_not_configured_needs_human(),
         )
     return cred, None
 

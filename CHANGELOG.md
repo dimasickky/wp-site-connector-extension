@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.14.0 — 2026-12-07 — SDK 6.18.1 `needs_human` Auth Contract & Panel Redesign
+
+### Added
+- **SDK 6.18.1 `needs_human` Auth Contract** (`wp_client.py`, `handlers_connect.py`, `handlers_read.py`, `handlers_publish.py`, `handlers_wp_cli.py`) — mapped HTTP 401 to `AUTH_EXPIRED` and added structured `needs_human` (`kind="means"`) guidance for missing site connections (`WP_SITE_NOT_CONNECTED`, `WP_NO_SITES_CONNECTED`), missing SSH configuration (`WP_SSH_NOT_CONFIGURED`), and WordPress REST HTTP 401/403 auth/permission errors.
+- **Test Coverage** (`tests/test_needs_human_and_panels.py`) — unit tests covering structured `needs_human` payloads and redesigned sidebar/center panels.
+
+### Changed
+- **Panel Redesign (`panels.py`)** — upgraded sidebar and center panels with 100% deployer-safe DUI components: sticky action bar, empty-state onboarding card, health/updates `ui.Stats`, connection attention `ui.Alert`, auth-mode `ui.Badge` indicators (`REST`, `SSH`, `REST+SSH`), searchable site list, card-wrapped connect form, and enriched site health headers with quick Refresh & SSH controls.
+- **Dependencies & Manifest** — bumped version to `0.14.0`, pinned `imperal-sdk>=6.18.1`, and rebuilt `imperal.json`.
+
 ## v0.13.1 — 2026-12-07 — SDK 6.18.1 Alignment & Manifest Rebuild
 
 ### Changed

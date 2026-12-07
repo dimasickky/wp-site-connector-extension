@@ -66,49 +66,93 @@ def _lamp(r: dict) -> ui.Badge:
 async def sidebar(ctx, active_site_id="", **kwargs):
     rows = await storage.list_site_records(ctx)
 
-    top_bar = ui.Stack(direction="h", gap=2, children=[
-        ui.Button("Connect via Password", icon="Plus", variant="primary",
+    top_bar = ui.Stack(direction="h", gap=2, wrap=True, sticky=True, children=[
+        ui.Button("Connect via Password", icon="Plus", variant="primary", size="sm",
                   on_click=ui.Call("__panel__center", view="connect", site_id="")),
-        ui.Button("Connect via SSH", icon="Terminal", variant="secondary",
+        ui.Button("Connect via SSH", icon="Terminal", variant="secondary", size="sm",
                   on_click=ui.Call("__panel__center", view="connect_ssh", site_id="")),
         ui.Tooltip(
             content="Pings all connected sites in parallel, updates their stored status, and clears content caches so the next view fetches fresh data.",
-            children=ui.Button("Refresh All", icon="RefreshCw", variant="secondary",
+            children=ui.Button("Refresh All", icon="RefreshCw", variant="ghost", size="sm",
                                disabled=not rows,
                                on_click=ui.Call("refresh_all_sites")),
         ),
     ])
 
     if not rows:
-        site_list = ui.Empty(message="No sites connected yet.")
-        root = ui.Stack(children=[top_bar, ui.Divider(), site_list], gap=3)
+        onboarding = ui.Card(
+            title="Two ways to connect",
+            content=ui.Stack([
+                ui.Text("• Password (REST): browse posts, pages, comments, users & WooCommerce", variant="caption"),
+                ui.Text("• SSH (WP-CLI): server health, plugin/theme updates, cache purge & Rank Math SEO", variant="caption"),
+            ], gap=1),
+        )
+        site_list = ui.Empty(message="No sites connected yet.", icon="Globe")
+        root = ui.Stack(children=[top_bar, ui.Divider(), site_list, onboarding], gap=3)
     else:
         connected_count = sum(1 for r in rows if r.get("status") == "connected")
-        stats_bar = ui.Stats([
+        error_count = sum(1 for r in rows if r.get("status") == "error")
+        total_updates = sum(int(r.get("pending_updates") or 0) for r in rows)
+        stat_nodes = [
             ui.Stat(label="Sites", value=len(rows), icon="Globe", color="blue"),
-            ui.Stat(label="Connected", value=connected_count, icon="CheckCircle2",
+            ui.Stat(label="Healthy", value=connected_count, icon="CheckCircle2",
                     color="green" if connected_count == len(rows) else "amber"),
-        ], columns=2)
-        items = [
-            ui.ListItem(
-                id=r["id"],
-                title=urlparse(r.get("url", "")).netloc or r.get("name", r["id"]),
-                subtitle=_site_subtitle(r),
-                avatar=_lamp(r),
-                selected=(active_site_id == r["id"]),
-                on_click=ui.Call("__panel__center", view="", site_id=r["id"]),
-                actions=[
-                    {"icon": "RefreshCw",
-                     "on_click": ui.Call("refresh_site", site_id=r["id"])},
-                    {"icon": "Trash2",
-                     "on_click": ui.Call("forget_site", site_id=r["id"]),
-                     "confirm": f"Remove {urlparse(r.get('url', '')).netloc or r['id']}?"},
-                ],
-            )
-            for r in rows
         ]
-        site_list = ui.List(items=items)
-        root = ui.Stack(children=[top_bar, ui.Divider(), stats_bar, site_list], gap=3)
+        if total_updates > 0:
+            stat_nodes.append(
+                ui.Stat(label="Updates", value=total_updates, icon="ArrowUpCircle", color="amber")
+            )
+        stats_bar = ui.Stats(stat_nodes, columns=len(stat_nodes))
+
+        items = []
+        for r in rows:
+            domain = urlparse(r.get("url", "")).netloc or r.get("name", r["id"])
+            updates = int(r.get("pending_updates") or 0)
+            if r.get("status") == "error":
+                badge = ui.Badge(label="error", color="red")
+            elif updates > 0:
+                badge = ui.Badge(label=f"{updates} upd", color="yellow")
+            elif r.get("auth_mode") == "ssh":
+                badge = ui.Badge(label="SSH", color="purple")
+            elif r.get("ssh_host"):
+                badge = ui.Badge(label="REST+SSH", color="blue")
+            else:
+                badge = ui.Badge(label="REST", color="gray")
+
+            items.append(
+                ui.ListItem(
+                    id=r["id"],
+                    title=domain,
+                    subtitle=_site_subtitle(r),
+                    avatar=_lamp(r),
+                    badge=badge,
+                    selected=(active_site_id == r["id"]),
+                    on_click=ui.Call("__panel__center", view="", site_id=r["id"]),
+                    actions=[
+                        {"icon": "RefreshCw",
+                         "on_click": ui.Call("refresh_site", site_id=r["id"])},
+                        {"icon": "Trash2",
+                         "on_click": ui.Call("forget_site", site_id=r["id"]),
+                         "confirm": f"Remove {domain}?"},
+                    ],
+                )
+            )
+        site_list = ui.List(
+            items=items,
+            searchable=len(items) > 4,
+            page_size=20 if len(items) > 20 else 0,
+        )
+        sidebar_children = [top_bar, ui.Divider(), stats_bar]
+        if error_count > 0:
+            sidebar_children.append(
+                ui.Alert(
+                    title="Site needs attention",
+                    message=f"{error_count} site(s) reported a connection error. Click Refresh or reconnect.",
+                    type="warning",
+                )
+            )
+        sidebar_children.append(site_list)
+        root = ui.Stack(children=sidebar_children, gap=3)
 
     if not active_site_id and rows:
         root.props["auto_action"] = ui.Call(
@@ -136,33 +180,45 @@ async def center(ctx, view="", site_id="",
         return _render_add_ssh_form(site_id)
     if site_id:
         return await _render_detail(ctx, site_id, group_tab, std_tab, act_tab, cpt_tab, tax_tab)
-    return ui.Empty(message="Select a site from the list to view its dashboard.")
+    return ui.Empty(
+        message="Select a site from the list to view its dashboard, health, and content.",
+        icon="Globe",
+    )
 
 
 # ── Connect form ──────────────────────────────────────────────────────────────
 
 def _field(label, help_text, input_node):
     return ui.Stack(children=[
-        ui.Text(label),
+        ui.Text(label, variant="subheading"),
         input_node,
         ui.Text(help_text, variant="caption"),
-    ])
+    ], gap=1)
 
 
 def _render_connect_form():
     return ui.Stack(children=[
-        ui.Form(action="connect_site", submit_label="Connect", children=[
-            _field("Site URL", "The site's full address, e.g. https://example.com",
-                   ui.Input(param_name="url", placeholder="https://example.com")),
-            _field("Username", "The WordPress username that created the Application Password",
-                   ui.Input(param_name="username", placeholder="admin")),
-            _field("Application Password",
-                   "Create this under Users → Profile → Application Passwords in WordPress",
-                   ui.Password(param_name="app_password")),
-        ]),
-        ui.Button("Cancel", variant="ghost",
+        ui.Alert(
+            title="Application Password Authentication",
+            message="Create an Application Password in WordPress under Users → Profile → Application Passwords. Credentials are encrypted at rest.",
+            type="info",
+        ),
+        ui.Card(
+            title="Connect WordPress Site",
+            subtitle="REST API access for posts, pages, media, comments, and WooCommerce",
+            content=ui.Form(action="connect_site", submit_label="Connect", children=[
+                _field("Site URL", "The site's full address, e.g. https://example.com",
+                       ui.Input(param_name="url", placeholder="https://example.com")),
+                _field("Username", "The WordPress username that created the Application Password",
+                       ui.Input(param_name="username", placeholder="admin")),
+                _field("Application Password",
+                       "Create this under Users → Profile → Application Passwords in WordPress",
+                       ui.Password(param_name="app_password")),
+            ]),
+        ),
+        ui.Button("Cancel", icon="X", variant="ghost", size="sm",
                   on_click=ui.Call("__panel__center", view="", site_id="")),
-    ], gap=4)
+    ], gap=3)
 
 
 def _render_connect_ssh_form():
@@ -295,14 +351,25 @@ async def _render_detail_ssh(ctx, record, site_id):
 
     ssh_cred = await storage.get_ssh_cred(ctx, site_id)
 
-    health_row = ui.Stack(direction="h", justify="between", align="center", children=[
-        ui.Stats(columns=2, children=[
-            ui.Stat(label="Reachable", value="Yes" if reachable else "No",
-                    color="green" if reachable else "red"),
-            ui.Stat(label="Auth mode", value="SSH only", color="blue"),
+    health_row = ui.Stack(direction="h", justify="between", align="center", wrap=True, gap=2, children=[
+        ui.Stack(direction="h", align="center", gap=2, children=[
+            ui.Badge(label="Connected" if reachable else "Unreachable",
+                     color="green" if reachable else "red"),
+            ui.Badge(label="SSH only", color="purple"),
         ]),
-        ui.Button("Remove Site", icon="Trash2", variant="ghost", size="sm",
-                  on_click=ui.Call("forget_site", site_id=site_id)),
+        ui.Stack(direction="h", align="center", gap=2, children=[
+            ui.Button("Refresh", icon="RefreshCw", variant="secondary", size="sm",
+                      on_click=ui.Call("refresh_site", site_id=site_id)),
+            ui.Button("Remove Site", icon="Trash2", variant="ghost", size="sm",
+                      on_click=ui.Call("forget_site", site_id=site_id)),
+        ]),
+    ])
+
+    health_stats = ui.Stats(columns=2, children=[
+        ui.Stat(label="Reachable", value="Yes" if reachable else "No",
+                icon="CheckCircle2" if reachable else "AlertTriangle",
+                color="green" if reachable else "red"),
+        ui.Stat(label="Auth mode", value="SSH only", icon="Terminal", color="purple"),
     ])
 
     server_section_children = []
@@ -364,6 +431,7 @@ async def _render_detail_ssh(ctx, record, site_id):
 
     page_children = [
         health_row,
+        health_stats,
         *server_section_children,
         ui.Divider(label="Posts"),
         posts_content,
@@ -419,16 +487,37 @@ async def _render_detail(ctx, site_id,
         on_click=ui.Call("remove_ssh", site_id=site_id) if has_ssh
                  else ui.Call("__panel__center", view="add_ssh", site_id=site_id),
     )
-    health_row = ui.Stack(direction="h", justify="between", align="center", children=[
+    refresh_btn = ui.Button(
+        "Refresh",
+        icon="RefreshCw", variant="secondary", size="sm",
+        on_click=ui.Call("refresh_site", site_id=site_id),
+    )
+    health_row = ui.Stack(direction="v", gap=2, children=[
+        ui.Stack(direction="h", justify="between", align="center", wrap=True, gap=2, children=[
+            ui.Stack(direction="h", align="center", gap=2, children=[
+                ui.Badge(label="Connected" if reachable else "Error",
+                         color="green" if reachable else "red"),
+                ui.Badge(label="REST + SSH" if has_ssh else "REST API",
+                         color="blue" if has_ssh else "gray"),
+                ui.Badge(label="HTTPS" if ssl_valid else "HTTP",
+                         color="green" if ssl_valid else "red"),
+            ]),
+            ui.Stack(direction="h", align="center", gap=2, children=[
+                refresh_btn,
+                ssh_btn,
+            ]),
+        ]),
         ui.Stats(columns=3, children=[
             ui.Stat(label="Reachable", value="Yes" if reachable else "No",
+                    icon="CheckCircle2" if reachable else "AlertTriangle",
                     color="green" if reachable else "red"),
-            ui.Stat(label="Auth",      value="OK" if reachable else "Failed",
+            ui.Stat(label="Auth", value="OK" if reachable else "Failed",
+                    icon="ShieldCheck" if reachable else "ShieldAlert",
                     color="green" if reachable else "red"),
-            ui.Stat(label="SSL",       value="HTTPS" if ssl_valid else "HTTP",
+            ui.Stat(label="SSL", value="HTTPS" if ssl_valid else "HTTP",
+                    icon="Lock" if ssl_valid else "Unlock",
                     color="green" if ssl_valid else "red"),
         ]),
-        ssh_btn,
     ])
 
     connection_alert = None
