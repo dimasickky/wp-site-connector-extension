@@ -3,7 +3,11 @@ import base64
 from app import chat
 from imperal_sdk import ActionResult
 from models import CreatePostParams, UpdatePostParams, UploadMediaParams, Post, MediaItem
-from wp_client import wp_post, wp_upload_media, guess_image_content_type, wp_error_message, wp_error_code, wp_title
+from wp_client import (
+    wp_post, wp_upload_media, guess_image_content_type,
+    wp_error_message, wp_error_code, wp_needs_human_for_status,
+    wp_not_connected_needs_human, wp_title,
+)
 from imperal_sdk.chat.error_codes import VALIDATION_MISSING_FIELD, VALIDATION_TYPE_ERROR, INTERNAL
 from error_codes import WP_SITE_UNREACHABLE, WP_POST_NOT_FOUND, WP_SITE_NOT_CONNECTED
 import storage
@@ -43,7 +47,8 @@ async def create_post(ctx, params: CreatePostParams) -> ActionResult:
 
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
 
     if mode == "ssh":
         result, cli_err = await wp_cli.create_post_cli(
@@ -94,7 +99,8 @@ async def create_post(ctx, params: CreatePostParams) -> ActionResult:
     if not (200 <= r.status_code < 300):
         return ActionResult.error(wp_error_message(r.status_code),
                                   retryable=r.status_code >= 500 or r.status_code == 429,
-                                  code=wp_error_code(r.status_code))
+                                  code=wp_error_code(r.status_code),
+                                  needs_human=wp_needs_human_for_status(r.status_code))
 
     data = r.body if isinstance(r.body, dict) else {}
     post = Post(id=str(data.get("id", "")), title=wp_title(data) or params.title, kind="wp_post",
@@ -131,7 +137,8 @@ async def update_post(ctx, params: UpdatePostParams) -> ActionResult:
 
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
 
     if mode == "ssh":
         if (params.title is None and params.content is None and params.status is None
@@ -204,7 +211,8 @@ async def update_post(ctx, params: UpdatePostParams) -> ActionResult:
     if not (200 <= r.status_code < 300):
         return ActionResult.error(wp_error_message(r.status_code),
                                   retryable=r.status_code >= 500 or r.status_code == 429,
-                                  code=wp_error_code(r.status_code))
+                                  code=wp_error_code(r.status_code),
+                                  needs_human=wp_needs_human_for_status(r.status_code))
 
     data = r.body if isinstance(r.body, dict) else {}
     post = Post(id=str(data.get("id", params.post_id)), title=wp_title(data), kind="wp_post",
@@ -269,7 +277,8 @@ async def upload_media(ctx, params: UploadMediaParams) -> ActionResult:
 
     mode, session, err = await _resolve_site(ctx, params.site_id)
     if err:
-        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED)
+        return ActionResult.error(err, retryable=False, code=WP_SITE_NOT_CONNECTED,
+                                  needs_human=wp_not_connected_needs_human())
 
     if mode == "ssh":
         result, cli_err = await wp_cli.upload_media_cli(
@@ -295,7 +304,8 @@ async def upload_media(ctx, params: UploadMediaParams) -> ActionResult:
     if not (200 <= r.status_code < 300):
         return ActionResult.error(wp_error_message(r.status_code),
                                   retryable=r.status_code >= 500 or r.status_code == 429,
-                                  code=wp_error_code(r.status_code))
+                                  code=wp_error_code(r.status_code),
+                                  needs_human=wp_needs_human_for_status(r.status_code))
 
     data = r.body if isinstance(r.body, dict) else {}
     media_id = data.get("id")
